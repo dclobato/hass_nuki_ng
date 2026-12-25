@@ -8,6 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .nuki import NukiCoordinator
+from .registry_migration import allow_duplicate_removal, migrate_identifiers
 from .constants import DOMAIN, PLATFORMS
 
 OPENER_TYPE = 1
@@ -28,7 +29,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     entry.runtime_data = coordinator
 
     await coordinator.async_config_entry_first_refresh()
-    _register_parents(dr.async_get(hass), coordinator)
+    registry = dr.async_get(hass)
+    migrate_identifiers(registry, coordinator)
+    _register_parents(registry, coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     return True
@@ -58,6 +61,11 @@ def _register_parents(registry, coordinator):
             coordinator.auth_links[device_id] = register(
                 device_id, f"Nuki {data.get('name', device_id)}", **coordinator.bridge_link
             )
+
+
+async def async_remove_config_entry_device(hass: HomeAssistant, entry: ConfigEntry, device) -> bool:
+    """Allow manual cleanup of unused pre-0.5.x lock and Bridge duplicates."""
+    return allow_duplicate_removal(hass, entry, device)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry):
