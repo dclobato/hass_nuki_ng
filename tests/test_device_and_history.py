@@ -1,12 +1,12 @@
 """Regression tests for device registration and optional Web history."""
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock
 
 import requests
 
 from custom_components.nuki_ng import (
-    DOMAIN, NukiEntity, _register_parents, dr, nuki,
+    DOMAIN, NukiEntity, _register_parents, nuki,
 )
 from custom_components.nuki_ng.switch import AuthEntry
 
@@ -31,9 +31,6 @@ class ParentTests(unittest.TestCase):
             "bridge_info": {"ids": {"hardwareId": 91}},
             "devices": {42: {"name": "Door", "deviceType": 0, "web_auth": {1: {}}}},
         })
-        self.enterContext(patch.object(dr, "DeviceInfo", type(
-            "ModernInfo", (), {"__annotations__": {"via_device_id": str}}
-        )))
 
     def test_hybrid(self):
         _register_parents(self.registry, self.coord)
@@ -63,12 +60,6 @@ class ParentTests(unittest.TestCase):
         _register_parents(self.registry, self.coord)
         self.registry.async_get_or_create.assert_called_once()
         self.assertEqual(self.coord.auth_links, {})
-
-    def test_older_core(self):
-        with patch.object(dr, "DeviceInfo", type("LegacyInfo", (), {"__annotations__": {}})):
-            _register_parents(self.registry, self.coord)
-        self.assertEqual(self.coord.bridge_link, {"via_device": (DOMAIN, 91)})
-        self.assertEqual(self.coord.auth_links[42], {"via_device": (DOMAIN, 42)})
 
 
 class HistoryTests(unittest.IsolatedAsyncioTestCase):

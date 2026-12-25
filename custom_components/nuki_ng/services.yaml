@@ -12,7 +12,7 @@ bridge_fwupdate:
 
 bridge_delete_callback:
   name: Delete callback URL from Bridge callbacks list
-  description: The callbacks currently set are exposed as attributes of the 'Bridge Callback Set' entity
+  description: Remove one matching URL from the selected Bridge. See the Bridge Callback Set attributes for registered URLs.
   target:
     device:
       integration: nuki_ng
@@ -25,7 +25,8 @@ bridge_delete_callback:
       selector:
         text: {}
 execute_action:
-  name: Execute arbitrary lock action via the Bridge or Web API
+  name: Execute action on all devices in the selected entry
+  description: The action runs on every lock and opener in each targeted integration entry.
   target:
     device:
       integration: nuki_ng

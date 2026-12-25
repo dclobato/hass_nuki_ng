@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr, service
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.config_entries import ConfigEntry
@@ -47,10 +48,7 @@ def _register_parents(registry, coordinator):
             name=name,
             **links,
         )
-        # HA 2026.8 introduced via_device_id and deprecated via_device.
-        if "via_device_id" in dr.DeviceInfo.__annotations__:
-            return {"via_device_id": device.id}
-        return {"via_device": (DOMAIN, identifier)}
+        return {"via_device_id": device.id}
 
     bridge_id = coordinator.info_data().get("ids", {}).get("hardwareId")
     if bridge_id:
@@ -78,41 +76,32 @@ async def async_unload_entry(hass: HomeAssistant, entry):
 
 def _register_coordinator_service(hass: HomeAssistant, name: str, handler):
     async def handler_(call):
-        for entry_id in await service.async_extract_config_entry_ids(hass, call):
+        for entry_id in await service.async_extract_config_entry_ids(call):
             if entry := hass.config_entries.async_get_entry(entry_id):
                 if entry.domain == DOMAIN:
                     _LOGGER.debug(f"service call: {name} for {entry.domain}")
-                    handler(entry.runtime_data, call.data)
+                    await handler(entry.runtime_data, call.data)
 
     hass.services.async_register(DOMAIN, name, handler_)
 
 
-async def async_setup(hass: HomeAssistant, config) -> bool:
-    _register_coordinator_service(
-        hass,
-        "bridge_reboot",
-        lambda coord, _: hass.async_create_task(coord.do_reboot()),
-    )
-    _register_coordinator_service(
-        hass,
-        "bridge_fwupdate",
-        lambda coord, _: hass.async_create_task(coord.do_fwupdate()),
-    )
-    _register_coordinator_service(
-        hass,
-        "bridge_delete_callback",
-        lambda coord, data: hass.async_create_task(
-            coord.do_delete_callback(data.get("callback"))
-        ),
-    )
-    _register_coordinator_service(
-        hass,
-        "execute_action",
-        lambda coord, data: hass.async_create_task(
-            coord.action_for_devices(data.get("action"))
-        ),
-    )
+async def _delete_callback(coordinator, data):
+    """Accept the advertised command field and the previous YAML spelling."""
+    url = data.get("command", data.get("callback"))
+    if not isinstance(url, str) or not url.strip():
+        raise ServiceValidationError("Specify the callback URL in command")
+    if "callback" in data and data["callback"] != url:
+        raise ServiceValidationError("Conflicting callback URLs")
+    await coordinator.do_delete_callback(url)
 
+
+async def async_setup(hass: HomeAssistant, config) -> bool:
+    _register_coordinator_service(hass, "bridge_reboot", lambda coord, _: coord.do_reboot())
+    _register_coordinator_service(hass, "bridge_fwupdate", lambda coord, _: coord.do_fwupdate())
+    _register_coordinator_service(hass, "bridge_delete_callback", _delete_callback)
+    _register_coordinator_service(
+        hass, "execute_action", lambda coord, data: coord.action_for_devices(data["action"])
+    )
     return True
 
 

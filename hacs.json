@@ -1,6 +1,6 @@
 {
     "name": "Nuki Lock (dclobato)",
     "domains": ["lock", "sensor"],
-    "homeassistant": "2021.12.1",
+    "homeassistant": "2026.8.0",
     "render_readme": true
 }

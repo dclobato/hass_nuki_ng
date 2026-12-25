@@ -9,12 +9,8 @@ from .constants import DOMAIN
 
 
 def _owned(device, entry_id):
-    """Exclude shared devices and devices belonging to another subentry."""
-    if getattr(device, "config_subentry_id", None) is not None:
-        return False
-    if hasattr(device, "config_entry_id"):
-        return device.config_entry_id == entry_id
-    return device.config_entries == {entry_id}
+    """Restrict migration to the current entry and its main devices."""
+    return device.config_entry_id == entry_id and device.config_subentry_id is None
 
 
 def _live_ids(coordinator):
@@ -46,10 +42,6 @@ def migrate_identifiers(registry, coordinator):
         current = (DOMAIN, key)
         if any(current in other.identifiers for other in devices):
             continue
-        if not hasattr(registry, "async_get_device_by_identifier"):
-            # Before 2026.8 identifier uniqueness was global.
-            if registry.async_get_device(identifiers={current}) is not None:
-                continue
         registry.async_update_device(device.id, new_identifiers={current})
 
 
@@ -58,14 +50,15 @@ def _has_references(hass, registry, device):
         er.async_get(hass), device.id, include_disabled_entities=True
     ):
         return True
-    if getattr(device, "composite_device_id", None):
+    if device.composite_device_id:
         return True
+    # Child devices were introduced after Core 2026.8.
     if hasattr(dr, "async_entries_for_parent_device") and dr.async_entries_for_parent_device(
         registry, device.id
     ):
         return True
     for other in registry.devices:
-        # Older Core versions iterate keys instead of entries.
+        # Core 2026.8 iterates registry keys. Later releases yield entries.
         if isinstance(other, str):
             other = registry.async_get(other)
         if other is not None and other.via_device_id == device.id:
@@ -109,9 +102,8 @@ def allow_duplicate_removal(hass, entry, device):
             if new is not None:
                 return False
             updates[field] = old
-    labels = getattr(device, "labels", set())
-    if labels - getattr(target, "labels", set()):
-        updates["labels"] = labels | target.labels
+    if device.labels - target.labels:
+        updates["labels"] = device.labels | target.labels
     if updates:
         updated = registry.async_update_device(target.id, **updates)
         if not updated or any(getattr(updated, k) != v for k, v in updates.items()):

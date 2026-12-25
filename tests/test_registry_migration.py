@@ -10,7 +10,8 @@ from custom_components.nuki_ng.constants import DOMAIN
 def row(uid, namespace, key, **attrs):
     defaults = dict(
         id=uid, identifiers={(namespace, key)}, area_id=None, name_by_user=None,
-        config_entry_id="entry", labels=set(), via_device_id=None,
+        config_entry_id="entry", config_subentry_id=None, composite_device_id=None,
+        labels=set(), via_device_id=None,
         disabled_by=None, connections=set(),
     )
     return SimpleNamespace(**{**defaults, **attrs})
@@ -117,6 +118,22 @@ class MigrationTests(unittest.TestCase):
         self.rows.remove(self.active)
         self.assertFalse(self.allow())
         self.coordinator.data["devices"].clear()
+        migration.migrate_identifiers(self.registry, self.coordinator)
+        self.registry.async_update_device.assert_not_called()
+
+    def test_2026_8_registry_keys_and_no_child_helper(self):
+        self.registry.devices = {row.id: row for row in self.rows}
+        self.registry.async_get.side_effect = self.registry.devices.get
+        del self.dr.async_entries_for_parent_device
+        self.web.via_device_id = self.old.id
+        self.assertFalse(self.allow())
+        self.web.via_device_id = self.active.id
+        self.assertTrue(self.allow())
+
+    def test_subentry_is_not_migrated(self):
+        self.old.config_subentry_id = "another"
+        self.assertFalse(self.allow())
+        self.rows.remove(self.active)
         migration.migrate_identifiers(self.registry, self.coordinator)
         self.registry.async_update_device.assert_not_called()
 
