@@ -379,13 +379,24 @@ class NukiInterface:
 
     async def web_update_config(self, dev_id: str, name: str, changes: dict):
         mapping = {"config": "/config", "advancedConfig": "/advanced/config", "openerAdvancedConfig": "/advanced/openerconfig"}
-        await self.web_async_json(
-            lambda r, h: r.post(
+        def post():
+            response = requests.post(
                 self.web_url(f"/smartlock/{dev_id}" + mapping[name]),
-                headers=h,
+                headers={"authorization": f"Bearer {self.web_token}"},
                 json=changes,
+                timeout=10,
+                allow_redirects=False,
             )
-        )
+            if not 200 <= response.status_code < 300:
+                raise HomeAssistantError(f"Nuki configuration failed: HTTP {response.status_code}")
+            if response.content:
+                result = response.json()
+                if isinstance(result, dict) and result.get("success") is False:
+                    raise HomeAssistantError("Nuki rejected the configuration")
+        try:
+            await self.hass.async_add_executor_job(post)
+        except requests.RequestException as err:
+            raise HomeAssistantError("Nuki configuration request failed") from err
 
 
 class NukiCoordinator(DataUpdateCoordinator):
@@ -394,6 +405,7 @@ class NukiCoordinator(DataUpdateCoordinator):
         self.bridge_link = {}
         self.auth_links = {}
         self._log_failures = set()
+        self._config_lock = asyncio.Lock()
         self.api = NukiInterface(
             hass,
             bridge=config.get("address"),
@@ -612,10 +624,23 @@ class NukiCoordinator(DataUpdateCoordinator):
         self.async_set_updated_data(data)
     
     async def update_config(self, dev_id: str, name: str, changes: dict):
-        data = self.data
-        obj = data["devices"].get(dev_id, {}).get(name)
-        for key in changes:
-            obj[key] = changes[key]
-        _LOGGER.debug(f"Updating config: {name}: {changes} = {obj}")
-        await self.api.web_update_config(self.web_id(dev_id), name, obj)
-        self.async_set_updated_data(data)
+        """Submit a snapshot and publish only confirmed fields to the latest state."""
+        if name not in ("config", "advancedConfig", "openerAdvancedConfig"):
+            raise HomeAssistantError("Unknown Nuki configuration section")
+        changes = dict(changes)
+        async with self._config_lock:
+            current = self.device_data(dev_id).get(name)
+            if not isinstance(current, dict) or not self.api.can_web():
+                raise HomeAssistantError("Nuki configuration is unavailable")
+
+            web_id = self.web_id(dev_id)
+            await self.api.web_update_config(web_id, name, {**current, **changes})
+
+            # A webhook or a poll may have replaced the device while awaiting the POST.
+            device = self.device_data(dev_id)
+            latest = device.get(name)
+            if not isinstance(latest, dict) or self.web_id(dev_id) != web_id:
+                return
+            updated = {**device, name: {**latest, **changes}}
+            devices = {**self.data["devices"], dev_id: updated}
+            self.async_set_updated_data({**self.data, "devices": devices})
