@@ -1,228 +1,134 @@
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge)](https://github.com/custom-components/hacs)
+# Nuki Lock for Home Assistant
 
-## Better support for Nuki devices in Home Assistant
+[Latest release](https://github.com/dclobato/hass_nuki_ng/releases/latest) · [Changelog](CHANGELOG.md) · [Upstream project](https://github.com/kvj/hass_nuki_ng)
 
-### Features:
-* Supported modes:
-  * Nuki Bridge-only, with automatic webhook registration
-  * Cloud Web API, without Nuki bridge (Nuki Lock 3.0 Pro). Polling only
-  * Hybrid, using best parts of both
-* Exposes the detailed device information via sensors
-* If supported, enables access control to Nuki authorization objects (keypad codes, accounts)
-  
-  
-### Screenshots:
-<img width="1020" alt="Screenshot 2021-10-11 at 14 02 42" src="https://user-images.githubusercontent.com/159124/136786951-d1ffdb22-637a-49c2-a1ff-43c465a03f0b.png">
-  
-  
-## Setup
+This community fork connects Nuki Smart Locks and Openers to Home Assistant through a local Nuki Bridge, the Nuki Web API, or both. It keeps the upstream integration domain, `nuki_ng`. Starting with **0.5.8**, this fork requires **Home Assistant Core 2026.8.0 or later**.
 
-{% if not installed %}
+The fork adds serialized Bridge requests, bounded retries for reads, callback cleanup, device registry migration and configuration controls for the physical button. The [changelog](CHANGELOG.md) describes the differences from upstream 0.5.5.
 
-### Installation:
+## Install or update
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kvj&repository=hass_nuki_ng&category=integration)
+**Already using this fork?** Back up Home Assistant, update **Nuki Lock (dclobato)** in HACS or Marketplace, then restart Home Assistant Core. Your existing **Nuki Lock** entry holds the configuration. Avoid creating a second entry.
 
-* Go to HACS -> Integrations
-* Click the three dots on the top right and select `Custom Repositories`
-* Enter `https://github.com/kvj/hass_nuki_ng` as repository, select the category `Integration` and click Add
-* A new custom integration shows up for installation (Nuki Lock) - install it
-* Restart Home Assistant
+### New installation
 
-{% endif %}
-  
-### Configuration:
+1. Copy the repository URL `https://github.com/dclobato/hass_nuki_ng`.
+2. In **Marketplace**, open **Browse → Menu → Custom repositories → Add from link**. In **HACS**, open **Custom repositories**, paste the URL and select **Integration** if prompted.
+3. Install **Nuki Lock (dclobato)** and restart Home Assistant Core.
+4. Open **Settings → Devices & services → Add integration** and search for **Nuki Lock**. The built-in **Nuki** integration is a separate project.
+5. Choose a connection mode below. After setup, open the device page and check the reported state before enabling automations.
 
-[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nuki_ng)
+### Switching from the upstream repository
 
-* Go to Configuration -> Integrations
-* Click `Add Integration`
-* Search for `Nuki Lock` (not just `Nuki`, as this is the native integration from Home Assistant) and select it
-* The integration will try to automatically discover your Nuki Bridge hostname or IP address, if you have a bridge
-* It will also automatically enter the Home Assistant internal URL
-* Provide either the Bridge API token and URL and/or a web API token and click Submit
-* You can provide both, but you need to provide at least one
-  
-  
-#### Bridge API Token:
-The API token for the Nuki Bridge needs to be configured on the bridge, e.g. using the Nuki mobile app. The
-[Home Assistant Nuki documentation](https://www.home-assistant.io/integrations/nuki/) explains it like this:
+Both repositories install into `custom_components/nuki_ng`. Use one installation source at a time. Adding the fork to the catalog alone does not transfer ownership of that directory.
 
-> To add a Nuki bridge to your installation, you need to enable developer mode on your bridge and define a port and an access token. This can be achieved using the [Android app](https://play.google.com/store/apps/details?id=io.nuki) or [iPhone app](https://apps.apple.com/app/nuki-smart-lock/id1044998081). Go to manage my devices, and select the bridge. Within the bridge configuration turn on the HTTP API and check the details in the screen. Please note that the API token should be 6-20 characters long, even though the app allows you to set a longer one.
-  
-  
-#### Web API Token:
-* Go to the Nuki Web API management site at https://web.nuki.io/
-* Nuki Web needs to be activated in the Nuki app - there is a link on the site that tells you how to do that
-* Once activated, login on the web
-* In the menu on the left, select API
-* Click `Generate API token`
-* Give it a name, leave the other settings as they are and click Save
-* Copy the token and save it in a secure place. It will only be shown this once to you.
-  
-  
-## Usage:
+1. Make a restorable backup that includes Home Assistant settings and custom components. Record your device and entity IDs and check that you can recover the required tokens.
+2. Add the fork as a custom repository and verify that the intended version appears. If the installer offers to **delete** your configured integration entry, cancel that operation to preserve existing IDs.
+3. On Marketplace versions that detect manually moved packages, move the old `nuki_ng` directory to a backup location **outside** `custom_components`. Keep Core running. Reload the **Marketplace** integration and confirm that the old package is no longer marked installed.
+4. Install the fork, verify the installation succeeded, then restart Core. If the old package still owns the directory or installation fails, restore the original directory before restarting. Keep the backup until you have verified your devices, automations and callbacks.
 
-### Devices:
+This procedure was checked on Core 2026.12.3 with Marketplace. Other installers may track ownership differently.
 
-The integration provides several devices and entities to Home Assistant, depending on your setup. For example:
+## Configure a connection
 
-| Device            | Description                                                                                     |
-|-------------------|-------------------------------------------------------------------------------------------------|
-| Nuki Bridge       | Providing four diagnostic sensors about the state of the bridge.                                |
-| Nuki Lock         | Providing one `lock` entity, three state sensors and eight diagnostic sensors about the lock.   |
-| Nuki Opener       | Providing one `lock` entity, one state sensor and five diagnostic sensors about the opener.     |
-| Nuki Web API      | Providing configuration `switch` entities for access permissions as set in the Nuki app.        |
+| Mode | Required settings | How it works |
+| --- | --- | --- |
+| Bridge | Bridge address, Bridge token and local Home Assistant URL | Local commands and polling, plus a webhook for state changes |
+| Web API | Nuki Web API token | Cloud commands and polling. Available features depend on the device and account permissions |
+| Hybrid | Both sets of credentials | Commands go through the Bridge. The Web API supplies additional settings, history and authorizations |
 
-In your setup, you could have several locks, but maybe no opener, no bridge or no web API.
-  
-  
-### Entities:
+**Bridge.** Enable the Bridge HTTP API in the Nuki app. Enter a hostname or IP address, optionally followed by a port, such as `bridge.example:8080`. The default port is 8080. Check the address suggested by discovery. The Bridge must also be able to reach Home Assistant at the local HTTP URL, for example `http://homeassistant.local:8123`. The setup flow rejects HTTPS callback URLs. Keep this traffic on a trusted local network.
 
-#### Nuki Bridge:
+**Web API.** Enable Nuki Web for your device, then generate an API token in [Nuki Web](https://web.nuki.io/). Store it securely. Web history and authorization controls depend on the data returned by the account.
 
-| Entity ID                                      | Type        |  Description                                                               |
-|------------------------------------------------|-------------|----------------------------------------------------------------------------|
-| binary_sensor.nuki_bridge_bridge_callback_set  | Diagnostic  | On, if the integration successfully registered a callback with the bridge  |
-| binary_sensor.nuki_bridge_connected            | Diagnostic  | On, if the bridge is reachable via WiFi                                    |
-| sensor.nuki_bridge_firmware_version            | Diagnostic  | The current firmware version of the bridge                                 |
-| sensor.nuki_bridge_wifi_firmware_version       | Diagnostic  | The current WiFi firmware version of the bridge                            |
-  
-  
-#### Nuki Lock:
+**Polling.** The default interval is 30 seconds. The setup form accepts 10–600 seconds. A callback can update the state between polls. In hybrid mode, a Bridge outage can still affect availability.
 
-The entity IDs depend on the Nuki names of the lock. In the example below, it is `Wohnung`.
+## Devices and controls
 
-| Entity ID                                      | Type        | Description                                     |
-|------------------------------------------------|-------------|-------------------------------------------------|
-| lock.nuki_wohnung_lock                         | Control     | The main entity to control the lock             |
-| binary_sensor.nuki_wohnung_door_open           | Sensor      | Shows the state of the door                     |
-| binary_sensor.nuki_wohnung_locked              | Sensor      | Shows the state of the lock                     |
-| sensor.nuki_wohnung_door_security_state        | Sensor      | Combines the state of the door with the lock    |
-| sensor.nuki_wohnung_battery                    | Diagnostic  | Shows the battery level of the lock             |
-| binary_sensor.nuki_wohnung_battery_charging    | Diagnostic  | Shows if the battery is currently charging      |
-| binary_sensor.nuki_wohnung_battery_critical    | Diagnostic  | Shows if the battery has a critical level       |
-| sensor.nuki_wohnung_door_state                 | Diagnostic  | Shows the state of the door                     |
-| sensor.nuki_wohnung_firmware_version           | Diagnostic  | Shows the current firmware of the lock          |
-| binary_sensor.nuki_wohnung_keypad_battery_critical | Diagnostic | Shows if the battery of the keypad has a critical level |
-| sensor.nuki_wohnung_rssi                       | Diagnostic  | Shows the received signal strength indicator of the lock   |
-| sensor.nuki_wohnung_state                      | Diagnostic  | Shows the state of the lock                     |
-  
-  
-#### Nuki Opener:
+Available entities depend on the model, the connection mode and the fields returned during setup. Find your actual entity IDs under **Settings → Devices & services → Entities**.
 
-The entity IDs depend on the Nuki names of the lock. In the example below, it is `Haustur`.
+| Device | Examples |
+| --- | --- |
+| Bridge | Connected, Bridge Callback Set, firmware versions, reboot and firmware update buttons |
+| Smart Lock | Lock control, door and lock states, battery, RSSI, keypad battery warning and auto lock |
+| Opener | Ring action, ring suppression, Ring to Open and Continuous Mode |
+| Nuki Web API | Authorization switches for supported apps, keypads and access codes |
 
-| Entity ID                                      | Type        | Description                                     |
-|------------------------------------------------|-------------|-------------------------------------------------|
-| lock.nuki_haustur_lock                         | Control     | The main entity to control the opener           |
-| binary_sensor.nuki_haustur_locked              | Sensor      | Shows the state of the opener (locked or unlocked)  |
-| binary_sensor.nuki_haustur_battery_critical    | Diagnostic  | Shows if the battery has a critical level       |
-| sensor.nuki_haustur_firmware_version           | Diagnostic  | Shows the current firmware of the opener        |
-| sensor.nuki_haustur_rssi                       | Diagnostic  | Shows the received signal strength indicator of the opener   |
-| sensor.nuki_haustur_state                      | Diagnostic  | Shows the state of the opener (e.g., rto active)  |
-  
-  
-#### Nuki Web API:
+**Physical button.** The single-press and double-press selectors appear independently when the Web API reports supported action codes. Choices include Intelligent, Unlock, Lock, Unlatch, Lock 'n' Go, Show status and No action. Changing a selector changes what the physical button does. The integration waits for a successful write before publishing a new value.
 
-The entity IDs depend on the authorization you have given to your devices. There will be as many `switch` entities as
-there are authorizations stored on the Nuki platform. While they are all named `switch.nuki_` followed by a descriptive
-name, there are three different types:
+**History.** Last Log and Last Unlock user share one Web API request per device per poll. During an outage the previous values may be stale. If no history is available at setup, the corresponding sensors may be absent.
 
-| Type                                      | Example                                          |
-|-------------------------------------------|--------------------------------------------------|
-| Authorization of local devices            | The keypad, which is granted access to the lock  |
-| Authorization of access codes             | A code registered with the keypad                |
-| Authorization of apps                     | Access granted to members of the family          |
-  
-  
-### Services:
+### Duplicate devices after upgrading
 
-The integration provides the following services:
-  
-  
-#### Service `lock.lock` 
+Older versions could register a lock or Bridge twice. The fork migrates unambiguous legacy identifiers in place and preserves Web API identifiers. **It never deletes duplicates at startup.**
 
-* For a Nuki Lock, this locks the door
-* For a Nuki Opener, this stops an active ring-to-open function
+If you find an empty legacy device, verify its active counterpart and check dashboards, templates and automations for references to the old device ID. Only then request removal from the device page. The integration checks for entities (including disabled ones), linked devices, automation and script references, and conflicting names or areas. It copies compatible area, name and label metadata to the surviving device. If the checks fail, leave both devices in place and investigate the conflict.
 
-The attribute should appear as a `target` for the service.
+## Actions
 
-| Target attribute    | Optional | Description                                           |
-|---------------------|----------|-------------------------------------------------------|
-| `entity_id`         |       no | Entity of the relevant lock.                          |
-  
-  
-#### Service `lock.unlock` 
+For **one device**, target its entity with `lock.lock`, `lock.unlock` or `lock.open`. On a Smart Lock, opening retracts the latch. On an Opener, opening activates the electric strike.
 
-* For a Nuki Lock, this unlocks the door
-* For a Nuki Opener, this starts the ring-to-open function
+The following automation sends a notification if the lock stays unavailable for two minutes. Replace the example entity ID with your own.
 
-The attribute should appear as a `target` for the service.
-
-| Target attribute    | Optional | Description                                           |
-|---------------------|----------|-------------------------------------------------------|
-| `entity_id`         |       no | Entity of the relevant lock.                          |
-  
-  
-#### Service `lock.open` 
-
-* For a Nuki Lock, this unlatches the door
-* For a Nuki Opener, this buzzes the door open
-
-The attribute should appear as a `target` for the service.
-
-| Target attribute    | Optional | Description                                           |
-|---------------------|----------|-------------------------------------------------------|
-| `entity_id`         |       no | Entity of the relevant lock.                          |
-  
-  
-#### Service `nuki_ng.bridge_reboot` 
-
-Reboots the Nuki Bridge. This service has no attributes
-  
-  
-#### Service `nuki_ng.bridge_fwupdate` 
-
-Performs a bridge software update. This service has no attributes
-  
-  
-#### Service `nuki_ng.bridge_delete_callback` 
-
-Deletes a callback URL from the bridge callbacks list.
-The callbacks currently set are exposed as attributes of the 'Bridge Callback Set' entity.
-
-The attribute should appear as a `target` for the service.
-
-| Service data attribute    | Optional | Description                                           |
-|---------------------------|----------|-------------------------------------------------------|
-| `command`                 |       no | URL to delete.                                        |
-
-## Useful tips
-
-### Open/unlatch Nuki lock via UI
-
-Even though the component supports the `lock.open` service and advertises support of it, Lovelace UI doesn't show any controls to trigger. This can be achieved via simple script similar to the one below:
 ```yaml
-alias: Nuki Lock Open
-sequence:
-  - device_id: 8d159025411a270ecb9024794bc54361
-    domain: lock
+alias: Notify when the front door lock is unavailable
+triggers:
+  - trigger: state
     entity_id: lock.nuki_front_door_lock
-    type: open
+    to: "unavailable"
+    for: "00:02:00"
+actions:
+  - action: persistent_notification.create
+    data:
+      title: Nuki Lock
+      message: Home Assistant has lost contact with the front door lock.
 mode: single
-icon: mdi:lock-open
 ```
 
-or manually calling the service:
+To lock just that door, use this action in a script or automation.
+
 ```yaml
-type: button
-entity: lock.nuki_front_door_lock
-tap_action:
-  action: call-service
-  service: lock.open
-  service_data: {}
-  target:
-    entity_id: lock.nuki_front_door_lock
-name: Nuki
+action: lock.lock
+target:
+  entity_id: lock.nuki_front_door_lock
 ```
+
+### Integration actions
+
+Choose a device from the intended integration entry in **Developer tools → Actions**. Bridge actions require a local Bridge.
+
+| Action | Effect and input |
+| --- | --- |
+| `nuki_ng.bridge_reboot` | Reboots the Bridge for the selected entry |
+| `nuki_ng.bridge_fwupdate` | Requests a Bridge firmware update |
+| `nuki_ng.bridge_delete_callback` | Set `data.command` to the exact callback URL. The previous YAML field `callback` is also accepted. Conflicting values are rejected |
+| `nuki_ng.execute_action` | Set `data.action` to a supported operation. It runs on **every lock and opener in each targeted entry**, even when the target is one device |
+
+Read registered callback URLs from the **Bridge Callback Set** attributes. Removing the integration's own URL is temporary because the next successful callback check can register it again. Treat callback URLs as secrets.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| All Bridge entities become unavailable | Compare Bridge connectivity and Core logs. Local reads of `/info`, `/list` and `/callback/list` get up to two retries on transient failures. Commands are never retried by the integration |
+| State changes only appear after polling | Check the local Home Assistant URL and routing from the Bridge. Inspect callback slots for stale URLs. The integration preserves other clients' registrations |
+| History stops changing | Check Nuki Web availability and account permissions. The integration logs the first failure and recovery for each outage |
+| Update is missing | Check the repository owner, installed Core version and latest release. Refresh repository information and verify that you selected the fork |
+
+Search the Core logs for `nuki_ng`. Before sharing diagnostics, remove API tokens, callback URLs, identifiers, addresses and access history.
+
+## Development
+
+The default branch, [`hacs`](https://github.com/dclobato/hass_nuki_ng/tree/hacs), contains the distributed integration. The `main` branch tracks upstream. Create development branches from `hacs` and review the diff against it.
+
+From the repository root in a Home Assistant Core development environment with its dependencies installed, run the isolated tests with the following command.
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+The tests mock network calls. For hardware testing, use a separate test device or a simulated Bridge. A second Home Assistant instance connected to a production Bridge can change its callback registrations.
+
+## Credits and license
+
+Based on [kvj/hass_nuki_ng](https://github.com/kvj/hass_nuki_ng) by Konstantin and contributors. Thanks to [Oponn4](https://github.com/kvj/hass_nuki_ng/pull/239) for the registry migration work and [rafal83](https://github.com/kvj/hass_nuki_ng/pull/242) for the button selectors. Distributed under the [MIT License](LICENSE).
